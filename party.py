@@ -124,7 +124,7 @@ class party:
             time.sleep(5)
 
         elif self.party_result == 1:
-            text = font.render(self.player_blue.player_id + ' (Blue) Won', True, (0,0,255))
+            text = font.render(self.player_blue.player_id + ' Won', True, (0,0,255))
             text_rect = text.get_rect()
             text_rect.center = (350, 350)
             screen.blit(text, text_rect)

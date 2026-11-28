@@ -654,7 +654,7 @@ class party:
             #         step_rewards.append(red_round_rewards[predator_id] - 2500*len(self.player_blue.predators)/len(red_actions))
             #     else:
             #         step_rewards.append(-2500*len(self.player_blue.predators)/len(red_actions))
-            text = font.render(self.player_blue.player_id + ' (Blue) Won', True, (0,0,255))
+            text = font.render(self.player_blue.player_id + ' Won', True, (0,0,255))
             text_rect = text.get_rect()
             text_rect.center = (350, 350)
             screen.blit(text, text_rect)
@@ -733,7 +733,7 @@ def train(pid, shared_model, args):
         blue_behaviour = model_behaviour(local_model)
         red_behaviour = random_behaviour()
         # red_behaviour = model_behaviour(local_model)
-        player_blue = player('Sana', blue_behaviour)
+        player_blue = player('Blue Team', blue_behaviour)
         player_red = player('Nabin', red_behaviour)
         game = party(player_blue, player_red, local_model, args)
         step_rewards, step_log_probas, step_state_values = game.start()

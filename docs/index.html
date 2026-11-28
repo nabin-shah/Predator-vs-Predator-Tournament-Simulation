@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Predator vs. Predator: live A3C simulation</title>
+  <meta name="description" content="Two teams of predators, controlled by the same reinforcement-learning model (A3C), fight, eat and reproduce on a 100×100 grid until one team is wiped out. Runs entirely in your browser." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='5' cy='8' r='4' fill='%230000ff'/%3E%3Ccircle cx='11' cy='8' r='4' fill='%23ff0000'/%3E%3C/svg%3E" />
+  <style>
+    :root { --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5e5; --bg: #fafafa; --blue: #0000ff; --red: #ff0000; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
+    h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.5px; }
+    .lead { color: var(--muted); margin: 0 0 22px; }
+    .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    .stat { flex: 1 1 120px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+    .stat small { display: block; color: var(--muted); font-size: 12px; }
+    .stat b { font-size: 22px; font-variant-numeric: tabular-nums; }
+    .stat.blue b { color: var(--blue); } .stat.red b { color: var(--red); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    button, select { font: inherit; border: 1px solid #c7c7cc; background: #fff; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); min-width: 92px; }
+    button:disabled { opacity: .5; cursor: default; }
+    label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+    .board { position: relative; background: #fff; border: 1px solid #000; line-height: 0; }
+    canvas { width: 100%; height: auto; aspect-ratio: 1 / 1; display: block; }
+    .status { min-height: 1.5em; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+    h2 { font-size: 18px; margin: 34px 0 8px; }
+    ul { padding-left: 20px; margin: 0; } li { margin: 4px 0; }
+    footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    a { color: inherit; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Predator vs. Predator</h1>
+  <p class="lead">Two teams of predators, both controlled by the <strong>same trained A3C reinforcement-learning model</strong>, move, fight, eat and reproduce on a 100&nbsp;×&nbsp;100 world until one team is wiped out. Every match is different, and it all runs live in your browser.</p>
+
+  <div class="stats">
+    <div class="stat"><small>Round</small><b id="round">0</b></div>
+    <div class="stat blue"><small id="blueName">Blue Team</small><b id="blueCount">50</b></div>
+    <div class="stat red"><small id="redName">Nabin (Red)</small><b id="redCount">50</b></div>
+  </div>
+
+  <div class="controls">
+    <button id="play" class="primary" disabled>Loading…</button>
+    <button id="reset" disabled>New match</button>
+    <label>Mode
+      <select id="mode">
+        <option value="fast" selected>Fast match</option>
+        <option value="original">Original rules</option>
+      </select>
+    </label>
+    <label>Speed
+      <select id="speed">
+        <option value="250">Slow</option>
+        <option value="60" selected>Normal</option>
+        <option value="0">Fast</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="board"><canvas id="world" width="700" height="700" aria-label="Simulation world"></canvas></div>
+  <p class="status" id="status">Loading the trained model…</p>
+
+  <h2>How it works</h2>
+  <ul>
+    <li>Each team starts with 50 predators in opposite corners. The world wraps around at the edges.</li>
+    <li>Every round, each predator sees an 11&nbsp;×&nbsp;11 area around itself (teammates and enemies), plus its own health, energy and pregnancy, and the neural network chooses: stay, or move north, east, south or west.</li>
+    <li>When both teams meet on a field, they fight: damage depends on how outnumbered each side is, and the survivors eat the fallen enemies to regain energy.</li>
+    <li>Two teammates who stay together for three rounds have offspring. Moving costs energy, and a predator with no health or energy left dies.</li>
+    <li>Both teams use the <em>identical</em> model. Each action is sampled from the model's probabilities, so chance decides which team grows faster, wins the decisive fights and survives.</li>
+  </ul>
+
+  <h2>Fast match vs. original rules</h2>
+  <ul>
+    <li><strong>Original rules</strong> are exactly those of the Python version. The model keeps each team together in its own corner, so populations grow into the thousands before the teams meet, and a match can run for a very long time.</li>
+    <li><strong>Fast match</strong> (default) adds two rules so every match is decided by battle in about 450 rounds. The model plays alone for the first 150 rounds while both armies grow; a team stops having offspring at 500 predators, which keeps every round fast. From round 150 the predators get restless: the chance that a predator steps towards the enemy army instead of following the model rises to 50% by round 250 (these steps cost no extra energy). The armies clash, and they keep hunting each other until one team is wiped out.</li>
+  </ul>
+
+  <footer>
+    Model: actor-critic network trained with A3C in PyTorch (Python), exported to JSON and run here in plain JavaScript.
+    · <a href="https://github.com/nabin-shah/Predator-vs-Predator-Tournament-Simulation">Source code on GitHub</a>
+    · <a href="https://shahji.tech">shahji.tech</a>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const CELL = 7, SIZE = 100, W = CELL * SIZE;
+  const canvas = document.getElementById('world');
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = W * dpr; canvas.height = W * dpr;
+  ctx.scale(dpr, dpr);
+
+  const $ = (id) => document.getElementById(id);
+  const play = $('play'), reset = $('reset'), speed = $('speed'), mode = $('mode'), status = $('status');
+  // Fast match: random steps spread the teams so they meet; the cap keeps rounds fast.
+  const MODES = {
+    fast: { maxPerTeam: 500, randomMove: 0.5, rampStart: 150, rampRounds: 100 },
+    original: { maxPerTeam: 0, randomMove: 0 },
+  };
+  let running = false, finished = false, last = null;
+
+  // Grid lines drawn once into an offscreen canvas (as in the pygame window).
+  const grid = document.createElement('canvas');
+  grid.width = W * dpr; grid.height = W * dpr;
+  const g = grid.getContext('2d');
+  g.scale(dpr, dpr);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, W);
+  g.strokeStyle = '#000'; g.lineWidth = 0.5; g.beginPath();
+  for (let i = 0; i <= SIZE; i++) {
+    g.moveTo(0, i * CELL + 0.25); g.lineTo(W, i * CELL + 0.25);
+    g.moveTo(i * CELL + 0.25, 0); g.lineTo(i * CELL + 0.25, W);
+  }
+  g.stroke();
+
+  function drawDots(xy, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < xy.length; i += 2) {
+      // pygame view: column = y, row = x, dot placed randomly inside its cell
+      const cx = xy[i + 1] * CELL + 2 + Math.random() * (CELL - 3);
+      const cy = xy[i] * CELL + 2 + Math.random() * (CELL - 3);
+      ctx.moveTo(cx + 2, cy); ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+
+  function bigText(text, x, y, color, size, align = 'center') {
+    ctx.font = `bold ${size}px Arial, Helvetica, sans-serif`;
+    ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.strokeText(text, x, y);
+    ctx.fillStyle = color; ctx.fillText(text, x, y);
+  }
+
+  function winnerText(f) {
+    if (f.result === 1) return [`${f.names.blue} Won`, '#0000ff'];
+    if (f.result === 0) return [`${f.names.red} (Red) Won`, '#ff0000'];
+    if (f.result === -1) return ['Undecided', '#0000ff'];
+    return null;
+  }
+
+  function render(f) {
+    ctx.drawImage(grid, 0, 0, W, W);
+    drawDots(f.blue, '#0000ff');
+    drawDots(f.red, '#ff0000');
+    // Blue ends and red starts either side of the centre, so 4-digit counts never overlap.
+    bigText(String(f.blue.length / 2), 335, 24, '#0000ff', 46, 'right');
+    bigText(String(f.red.length / 2), 365, 24, '#ff0000', 46, 'left');
+    const win = winnerText(f);
+    if (win) bigText(win[0], 350, 350, win[1], 52);
+  }
+
+  function updateButtons() {
+    play.disabled = finished;
+    play.textContent = finished ? 'Finished' : running ? 'Pause' : (last && last.round > 0 ? 'Resume' : 'Start');
+    reset.disabled = false;
+  }
+
+  const worker = new Worker('worker.js');
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'frame') {
+      last = data;
+      $('round').textContent = data.round;
+      $('blueName').textContent = data.names.blue;
+      $('redName').textContent = `${data.names.red} (Red)`;
+      $('blueCount').textContent = data.blue.length / 2;
+      $('redCount').textContent = data.red.length / 2;
+      finished = data.result !== null;
+      render(data);
+      if (finished) {
+        const win = winnerText(data);
+        status.textContent = `${win[0]} after ${data.round} rounds (peak population: blue ${data.peak.blue}, red ${data.peak.red}; ${data.killed} predators killed in fights). Press "New match" to play again.`;
+        updateButtons();
+      } else if (running) {
+        status.textContent = mode.value === 'original'
+          ? 'Running with the original rules… populations grow fast, so later rounds take longer.'
+          : 'Running…';
+      }
+    } else if (data.type === 'ready') {
+      status.textContent = 'Model loaded. Press Start.';
+      updateButtons();
+    } else if (data.type === 'state') {
+      running = data.running;
+      if (!running && !finished && last && last.round > 0) status.textContent = 'Paused.';
+      updateButtons();
+    }
+  };
+  worker.onerror = (e) => { status.textContent = `Could not start the simulation: ${e.message}`; };
+
+  play.onclick = () => worker.postMessage({ type: running ? 'pause' : 'start' });
+  const newMatch = () => {
+    finished = false;
+    worker.postMessage({ type: 'reset', options: MODES[mode.value] });
+    status.textContent = mode.value === 'original'
+      ? 'New match with the original rules. Press Start (this can run for a very long time).'
+      : 'New match ready. Press Start.';
+  };
+  reset.onclick = newMatch;
+  mode.onchange = newMatch;
+  speed.onchange = () => worker.postMessage({ type: 'speed', delayMs: +speed.value });
+
+  worker.postMessage({ type: 'init', modelUrl: 'model.json', options: MODES[mode.value] });
+  worker.postMessage({ type: 'speed', delayMs: +speed.value });
+})();
+</script>
+</body>
+</html>
